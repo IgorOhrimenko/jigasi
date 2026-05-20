@@ -1568,10 +1568,18 @@ public class JvbConference
         {
             if (evt.getChatRoom().equals(JvbConference.this.mucRoom))
             {
-                if (Objects.equals(evt.getEventType(), LOCAL_USER_KICKED)
-                    || Objects.equals(evt.getEventType(), LOCAL_USER_ROOM_DESTROYED))
+                if (Objects.equals(evt.getEventType(), LOCAL_USER_ROOM_DESTROYED))
                 {
+                    logger.info("Local user presence: room destroyed, stopping. evt=" + evt);
                     this.stop();
+                }
+                else if (Objects.equals(evt.getEventType(), LOCAL_USER_KICKED))
+                {
+                    // Smack misfires LOCAL_USER_KICKED for transcriber on a self-
+                    // presence echo after participant role/affiliation changes
+                    // (e.g. unmute in muc_allowners rooms). Real room teardown
+                    // arrives as LOCAL_USER_ROOM_DESTROYED, handled above.
+                    logger.warn("Local user presence: KICKED ignored (patched). evt=" + evt);
                 }
             }
         }

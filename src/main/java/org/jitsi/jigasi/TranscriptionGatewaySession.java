@@ -107,7 +107,13 @@ public class TranscriptionGatewaySession
      * transcriber in the room and working even though no participant is requesting it.
      * This is used to make transcriptions available for post-processing.
      */
-    private boolean isBackendTranscribingEnabled = false;
+    // Patched default: true. Auto-invited transcribers (via RAYO dial from the
+    // Prosody mod_muc_auto_transcribe) don't go through the web "Start CC" UI,
+    // so no participant presence ever carries requestingTranscription=true and
+    // no metadata.recording.isTranscribingEnabled arrives — the transcriber
+    // would then leave at the next muc-presence update. Defaulting this true
+    // keeps it in the room until the conference is actually destroyed.
+    private boolean isBackendTranscribingEnabled = true;
 
     /**
      * The thread pool to serve all leave operations.
@@ -775,7 +781,15 @@ public class TranscriptionGatewaySession
      */
     public void setBackendTranscribingEnabled(boolean backendTranscribingEnabled)
     {
-        this.isBackendTranscribingEnabled = backendTranscribingEnabled;
+        // Patched: only honor TRUE. Web metadata for auto-invited rooms arrives
+        // with isTranscribingEnabled=false (user never clicked Start CC), which
+        // would flip our default true → false and trigger maybeStopTranscription
+        // at the next presence update. Once transcribing, we stay until the
+        // conference is actually destroyed (LOCAL_USER_ROOM_DESTROYED).
+        if (backendTranscribingEnabled)
+        {
+            this.isBackendTranscribingEnabled = true;
+        }
 
         this.maybeStopTranscription();
     }
