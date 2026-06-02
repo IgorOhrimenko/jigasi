@@ -27,6 +27,7 @@ import org.jivesoftware.smack.packet.*;
 import org.jitsi.jigasi.stats.*;
 
 import javax.media.format.*;
+import java.io.*;
 import java.nio.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -127,6 +128,14 @@ public class Participant
      * after initialization
      */
     private AudioFormat audioFormat;
+
+    /**
+     * Records this participant's isolated audio to per-burst WAV files when
+     * RECORD_PER_PARTICIPANT is enabled. Lazily created once the recording dir
+     * and audio format are known. Accessed only from the transcriber's
+     * single-threaded executor (plus {@link #left()} on close).
+     */
+    private ParticipantAudioRecorder partRecorder;
 
     /**
      * Whether the current session is still transcribing
@@ -536,6 +545,21 @@ public class Participant
         {
             session.end();
         }
+
+        // Finalize the per-participant recording. Submit to the executor so it
+        // runs after any in-flight writes; fall back to a direct close.
+        final ParticipantAudioRecorder rec = partRecorder;
+        if (rec != null)
+        {
+            try
+            {
+                transcriber.executorService.execute(rec::close);
+            }
+            catch (RuntimeException e)
+            {
+                rec.close();
+            }
+        }
     }
 
     /**
@@ -560,6 +584,23 @@ public class Participant
 
         byte[] audio = (byte[]) buffer.getData();
 
+        // Per-participant isolated audio dump (Stage B). Offloaded to the
+        // transcriber's single-threaded executor — the media thread here has
+        // only ~20ms. Copy the buffer: its array may be reused upstream.
+        if (audio != null && audio.length > 0 && transcriber.isRecordPerParticipant())
+        {
+            final byte[] copy = audio.clone();
+            final AudioFormat fmt = audioFormat;
+            transcriber.executorService.execute(() ->
+            {
+                ParticipantAudioRecorder rec = partRecorder(fmt);
+                if (rec != null)
+                {
+                    rec.accept(copy);
+                }
+            });
+        }
+
         if (USE_LOCAL_BUFFER)
         {
             buffer(audio);
@@ -568,6 +609,29 @@ public class Participant
         {
             sendRequest(audio);
         }
+    }
+
+    /**
+     * Lazily create the per-participant audio recorder once the conference
+     * recording dir is known. Called only on the transcriber's executor thread.
+     *
+     * @param fmt the audio format of this participant's stream
+     * @return the recorder, or null if the recording dir isn't ready yet
+     */
+    private ParticipantAudioRecorder partRecorder(AudioFormat fmt)
+    {
+        if (partRecorder == null)
+        {
+            File dir = transcriber.getRecordingDir();
+            if (dir == null)
+            {
+                return null;
+            }
+            // 700ms gap → new burst file; isolates speech turns / mute periods.
+            partRecorder = new ParticipantAudioRecorder(dir, getName(), fmt, 700L, logger);
+            logger.info("per-participant recorder started for " + getName());
+        }
+        return partRecorder;
     }
 
     @Override

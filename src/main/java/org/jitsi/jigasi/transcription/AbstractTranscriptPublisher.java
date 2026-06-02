@@ -661,7 +661,7 @@ public abstract class AbstractTranscriptPublisher<T>
          *
          * @return the file name as a string
          */
-        protected String getDirPath()
+        public String getDirPath()
         {
             return dirName;
         }

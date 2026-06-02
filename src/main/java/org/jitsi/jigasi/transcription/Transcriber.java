@@ -29,6 +29,7 @@ import org.jivesoftware.smack.packet.*;
 
 import javax.media.*;
 import javax.media.rtp.*;
+import java.io.*;
 import java.util.*;
 import java.util.concurrent.*;
 
@@ -164,6 +165,19 @@ public class Transcriber
      * {@link Transcriber#stop(org.jitsi.jigasi.transcription.TranscriptionListener.FailureReason)}
      */
     ExecutorService executorService;
+
+    /**
+     * The conference recording directory (where transcript_*.txt and the audio
+     * mix land). Set once recording starts; per-participant recorders write a
+     * {@code parts/} subdir here. Null when not recording.
+     */
+    private volatile File recordingDir;
+
+    /**
+     * Cached value of the RECORD_PER_PARTICIPANT config flag (does not change
+     * at runtime; read once to avoid a config lookup per audio packet).
+     */
+    private Boolean recordPerParticipant;
 
     /**
      * The name of the room of the conference which will be transcribed
@@ -864,6 +878,40 @@ public class Transcriber
     public String getRoomName()
     {
         return roomName;
+    }
+
+    /**
+     * Set the conference recording directory from the recording promise's
+     * subdir name. Per-participant recorders write a {@code parts/} subdir here.
+     *
+     * @param dirName the subdir name under the transcripts log dir, or null
+     */
+    public void setRecordingDir(String dirName)
+    {
+        this.recordingDir = (dirName == null) ? null
+            : new File(AbstractTranscriptPublisher.getLogDirPath(), dirName);
+    }
+
+    /**
+     * @return the conference recording directory, or null if not recording
+     */
+    public File getRecordingDir()
+    {
+        return recordingDir;
+    }
+
+    /**
+     * @return whether isolated per-participant audio should be recorded
+     * (config property {@code org.jitsi.jigasi.transcription.RECORD_PER_PARTICIPANT}).
+     */
+    public boolean isRecordPerParticipant()
+    {
+        if (recordPerParticipant == null)
+        {
+            recordPerParticipant = JigasiBundleActivator.getConfigurationService()
+                .getBoolean("org.jitsi.jigasi.transcription.RECORD_PER_PARTICIPANT", false);
+        }
+        return recordPerParticipant;
     }
 
     /**

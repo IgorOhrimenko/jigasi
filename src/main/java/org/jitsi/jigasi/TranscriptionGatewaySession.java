@@ -254,6 +254,14 @@ public class TranscriptionGatewaySession
             }
 
             promise.maybeStartRecording(transcriber.getMediaDevice());
+
+            // The promise that actually recorded the audio mix owns the
+            // conference dir (where transcript_*.txt and the wav land); point
+            // the per-participant recorders at that same dir.
+            if (promise.getAudioRecordingFileName() != null)
+            {
+                transcriber.setRecordingDir(promise.getDirPath());
+            }
         }
 
         if (welcomeMessage.length() > 0)

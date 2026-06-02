@@ -76,5 +76,21 @@ public interface TranscriptPublisher
          */
         void maybeStartRecording(MediaDevice device);
 
+        /**
+         * The unique subdirectory name (under the transcripts log dir) this
+         * promise stores its transcript/audio into.
+         *
+         * @return the subdirectory name
+         */
+        String getDirPath();
+
+        /**
+         * The audio recording file name, or {@code null} if this promise did
+         * not record the conference audio mix.
+         *
+         * @return the audio file name or {@code null}
+         */
+        String getAudioRecordingFileName();
+
     }
 }
